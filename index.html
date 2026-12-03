@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Autonomous Weather Station Dashboard</title>
+  <title>SI-CUACA</title>
   <link rel="stylesheet" href="style.css">
 
   <!-- Aktifkan tema tersimpan (default: light) secara instan -->
@@ -20,7 +20,7 @@
 
   <header class="header">
     <div class="header-title">
-      <h1>Autonomous Weather Station</h1>
+      <h1>SI-CUACA: Sistem Pemantauan Cuaca</h1>
       <div class="status-badge">
         <span class="dot" id="sync-dot"></span>
         <span id="sync-status">Menghubungkan ke Google Sheets...</span>
@@ -54,7 +54,7 @@
           </a>
 
           <!-- Unduh Datasheet (.CSV) Langsung dari Google Sheets (Ganti ID_SPREADSHEET_ANDA) -->
-          <a href="https://docs.google.com/spreadsheets/d/1UbEcRUf-7golGvdf2KQOVKHmK5PcfLyI6tUeZblwrlg/edit?usp=sharing/export?format=csv" class="dropdown-item">
+          <a href="https://docs.google.com/spreadsheets/d/1UbEcRUf-7golGvdf2KQOVKHmK5PcfLyI6tUeZblwrlg/export?format=csv" class="dropdown-item">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="7 10 12 15 17 10"></polyline>
@@ -141,18 +141,6 @@
         <div class="card-status" id="status-press">Menunggu data</div>
       </div>
 
-      <!-- Wind Speed -->
-      <div class="card" id="card-wind" data-level="normal">
-        <div class="sensor-icon-badge" id="icon-wind">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"></path>
-          </svg>
-        </div>
-        <div class="card-label">Wind Speed</div>
-        <div class="card-value"><span id="val-windspd">--</span><span class="unit">m/s</span></div>
-        <div class="card-status" id="status-wind">Menunggu data</div>
-      </div>
-
       <!-- Wind Direction -->
       <div class="card" id="card-dir" data-level="normal">
         <div class="sensor-icon-badge" id="icon-dir">
@@ -219,9 +207,6 @@
       </div>
       <div class="chart-card">
         <canvas id="chart-press"></canvas>
-      </div>
-      <div class="chart-card">
-        <canvas id="chart-wind"></canvas>
       </div>
       <div class="chart-card">
         <canvas id="chart-rain"></canvas>
