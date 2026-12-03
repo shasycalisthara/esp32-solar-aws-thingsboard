@@ -43,6 +43,7 @@ const POLLING_INTERVAL_MS = 10000;
 
 let historyData = [];
 let currentRange = 'all';
+const lastNumericValues = {};
 
 function degToCompass(num) {
   const deg = Number(num);
@@ -52,7 +53,6 @@ function degToCompass(num) {
   return arr[(val % 8)];
 }
 
-// Konversi huruf arah mata angin (N, NE, E, dst.) ke derajat agar jarum kompas tetap berputar
 function compassToDeg(val) {
   if (val === undefined || val === null || val === '') return NaN;
   const num = Number(val);
@@ -124,6 +124,70 @@ function isSameCalendarDay(d1, d2) {
          d1.getDate() === d2.getDate();
 }
 
+// ================= ANIMASI ANGKA ROLLING (SMOOTH COUNTER) =================
+function animateNumber(elementId, targetValue, decimals = 1, suffix = '') {
+  const el = document.getElementById(elementId);
+  if (!el || isNaN(targetValue)) return;
+
+  const startValue = lastNumericValues[elementId] !== undefined
+    ? lastNumericValues[elementId]
+    : targetValue;
+
+  lastNumericValues[elementId] = targetValue;
+
+  if (Math.abs(targetValue - startValue) < 0.01) {
+    el.innerText = targetValue.toFixed(decimals) + suffix;
+    return;
+  }
+
+  const card = el.closest('.card');
+  if (card) {
+    card.classList.remove('updated');
+    void card.offsetWidth;
+    card.classList.add('updated');
+  }
+
+  const duration = 650;
+  const startTime = performance.now();
+
+  function step(now) {
+    const elapsed = now - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    const current = startValue + (targetValue - startValue) * eased;
+
+    el.innerText = current.toFixed(decimals) + suffix;
+
+    if (progress < 1) {
+      requestAnimationFrame(step);
+    } else {
+      el.innerText = targetValue.toFixed(decimals) + suffix;
+    }
+  }
+
+  requestAnimationFrame(step);
+}
+
+// ================= INTERACTIVE 3D TILT PADA KARTU SENSOR =================
+(function initCardTilt() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  document.querySelectorAll('.sensor-grid .card').forEach(card => {
+    card.addEventListener('mousemove', (e) => {
+      const rect = card.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width - 0.5;
+      const y = (e.clientY - rect.top) / rect.height - 0.5;
+      const rotateX = (-y * 10).toFixed(2);
+      const rotateY = (x * 10).toFixed(2);
+      card.style.transform = `translateY(-6px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
+    });
+
+    card.addEventListener('mouseleave', () => {
+      card.style.transform = '';
+    });
+  });
+})();
+
 // ================= 3. INISIALISASI GRAFIK (CHART.JS) =================
 let charts = {};
 
@@ -143,16 +207,20 @@ function createLineChart(canvasId, title, unit, lineColor) {
         data: [],
         borderColor: lineColor,
         backgroundColor: lineColor + '1A',
-        borderWidth: 2,
+        borderWidth: 2.2,
         pointRadius: 0,
-        pointHoverRadius: 5,
+        pointHoverRadius: 6,
         fill: true,
-        tension: 0.25
+        tension: 0.3
       }]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      animation: {
+        duration: 600,
+        easing: 'easeOutQuart'
+      },
       interaction: {
         mode: 'index',
         intersect: false
@@ -209,7 +277,6 @@ charts = {
   temp:  createLineChart('chart-temp', 'Temperature', '°C', '#ff7675'),
   hum:   createLineChart('chart-hum', 'Humidity', '%', '#00d2ff'),
   press: createLineChart('chart-press', 'Pressure', 'hPa', '#a29bfe'),
-  wind:  createLineChart('chart-wind', 'Wind Speed', 'm/s', '#55efc4'),
   rain:  createLineChart('chart-rain', 'Rainfall', 'mm', '#74b9ff')
 };
 
@@ -283,27 +350,6 @@ function updateSensorVisuals(data) {
     }
   }
 
-  if (data.wind_speed !== undefined && data.wind_speed !== '') {
-    const w = Number(data.wind_speed);
-    const card = document.getElementById('card-wind');
-    const status = document.getElementById('status-wind');
-
-    if (w < 2.0) {
-      card.setAttribute('data-level', 'low');
-      status.innerText = 'Angin Tenang';
-    } else if (w <= 8.0) {
-      card.setAttribute('data-level', 'normal');
-      status.innerText = 'Angin Sepoi';
-    } else if (w <= 12.0) {
-      card.setAttribute('data-level', 'warning');
-      status.innerText = 'Angin Kencang';
-    } else {
-      card.setAttribute('data-level', 'danger');
-      status.innerText = 'Badai / Ekstrem';
-    }
-  }
-
-  // Mendukung arah angin berupa huruf (N, NE, E, dst.) maupun angka derajat
   if (data.wind_dir_angle !== undefined && data.wind_dir_angle !== '') {
     const deg = compassToDeg(data.wind_dir_angle);
     const needle = document.getElementById('compass-needle');
@@ -340,11 +386,10 @@ function updateSensorVisuals(data) {
 
 // ================= 5. UPDATE TAMPILAN KARTU & GRAFIK =================
 function renderCardsOnly(data, timestamp = new Date()) {
-  if (data.temperature !== undefined && data.temperature !== '') document.getElementById('val-temp').innerText = Number(data.temperature).toFixed(1);
-  if (data.humidity !== undefined && data.humidity !== '')       document.getElementById('val-hum').innerText = Number(data.humidity).toFixed(1);
-  if (data.pressure !== undefined && data.pressure !== '')       document.getElementById('val-press').innerText = Number(data.pressure).toFixed(1);
-  if (data.wind_speed !== undefined && data.wind_speed !== '')   document.getElementById('val-windspd').innerText = Number(data.wind_speed).toFixed(1);
-  if (data.rainfall !== undefined && data.rainfall !== '')       document.getElementById('val-rain').innerText = Number(data.rainfall).toFixed(1);
+  if (data.temperature !== undefined && data.temperature !== '') animateNumber('val-temp', Number(data.temperature), 1);
+  if (data.humidity !== undefined && data.humidity !== '')       animateNumber('val-hum', Number(data.humidity), 1);
+  if (data.pressure !== undefined && data.pressure !== '')       animateNumber('val-press', Number(data.pressure), 1);
+  if (data.rainfall !== undefined && data.rainfall !== '')       animateNumber('val-rain', Number(data.rainfall), 1);
 
   if (data.wind_dir_angle !== undefined && data.wind_dir_angle !== '') {
     const rawDir = String(data.wind_dir_angle).trim();
@@ -352,10 +397,14 @@ function renderCardsOnly(data, timestamp = new Date()) {
 
     if (!isNaN(Number(rawDir))) {
       document.getElementById('val-winddir').innerText = degToCompass(Number(rawDir));
-      document.getElementById('val-winddeg').innerText = `${Number(rawDir).toFixed(0)}°`;
+      animateNumber('val-winddeg', Number(rawDir), 0, '°');
     } else {
       document.getElementById('val-winddir').innerText = rawDir.toUpperCase();
-      document.getElementById('val-winddeg').innerText = !isNaN(deg) ? `${deg}°` : '--°';
+      if (!isNaN(deg)) {
+        animateNumber('val-winddeg', deg, 0, '°');
+      } else {
+        document.getElementById('val-winddeg').innerText = '--°';
+      }
     }
   }
 
@@ -365,7 +414,7 @@ function renderCardsOnly(data, timestamp = new Date()) {
   document.getElementById('last-update').innerText = `${formatDateShort(timestamp)} ${formatTimeOnly(timestamp)}${deviceLabel}`;
 }
 
-function updateRangeDescription(filtered, latestDate) {
+function updateRangeDescription(filtered) {
   const rangeTextEl = document.getElementById('active-range-text');
   if (!rangeTextEl) return;
 
@@ -413,59 +462,50 @@ function renderCharts() {
     ? historyData
     : historyData.filter(item => (latestTime - item.time.getTime()) <= cfg.ms);
 
-  updateRangeDescription(filtered, latestDate);
+  updateRangeDescription(filtered);
 
   const fullTimestamps = filtered.map(item => `${formatDateShort(item.time)} ${formatTimeOnly(item.time)}`);
+  const isMultiDay = filtered.length > 0 && !isSameCalendarDay(filtered[0].time, filtered[filtered.length - 1].time);
 
-  let lastShownDateStr = '';
   const labels = filtered.map(item => {
     const dateStr = formatDateShort(item.time);
     const timeStr = formatTimeOnly(item.time);
 
     if (currentRange === '1w') {
-      if (dateStr !== lastShownDateStr) {
-        lastShownDateStr = dateStr;
-        return dateStr;
-      }
-      return '';
+      return dateStr;
     }
 
-    if (currentRange === '1h' || currentRange === '12h' || currentRange === '1d') {
+    if (!isMultiDay && (currentRange === '1h' || currentRange === '12h' || currentRange === '1d')) {
       return timeStr;
     }
 
-    if (dateStr !== lastShownDateStr) {
-      lastShownDateStr = dateStr;
-      return dateStr;
-    }
-    return timeStr;
+    return `${dateStr} ${timeStr}`;
   });
 
-  const isTilted = (currentRange === 'all' || currentRange === '1w');
+  const isTilted = isMultiDay || (currentRange === 'all' || currentRange === '1w');
 
   const chartSeriesMap = [
     { chart: charts.temp,  values: filtered.map(d => Number(d.temperature)) },
     { chart: charts.hum,   values: filtered.map(d => Number(d.humidity)) },
     { chart: charts.press, values: filtered.map(d => Number(d.pressure)) },
-    { chart: charts.wind,  values: filtered.map(d => Number(d.wind_speed)) },
     { chart: charts.rain,  values: filtered.map(d => Number(d.rainfall)) }
   ];
 
   chartSeriesMap.forEach(({ chart, values }) => {
     if (!chart) return;
     chart._fullTimestamps = fullTimestamps;
-    chart.options.scales.x.ticks.autoSkip = (currentRange !== '1w');
+    chart.options.scales.x.ticks.autoSkip = true;
     chart.options.scales.x.ticks.maxTicksLimit = cfg.maxTicks;
     chart.options.scales.x.ticks.minRotation = isTilted ? 45 : 0;
     chart.options.scales.x.ticks.maxRotation = isTilted ? 45 : 0;
     chart.options.scales.x.title.text = cfg.xTitle;
     chart.data.labels = labels;
     chart.data.datasets[0].data = values;
-    chart.update('none');
+    chart.update();
   });
 }
 
-// ================= 6. FILTER WAKTU & DROPDOWN AKSI =================
+// ================= 6. FILTER WAKTU, DROPDOWN & EKSPOR CSV =================
 document.querySelectorAll('input[name="time-range"]').forEach(radio => {
   radio.addEventListener('change', (e) => {
     currentRange = e.target.value;
@@ -492,7 +532,71 @@ if (dropdown && dropdownTrigger) {
 const btnRefreshData = document.getElementById('btn-refresh-data');
 if (btnRefreshData) {
   btnRefreshData.addEventListener('click', () => {
+    btnRefreshData.classList.remove('spinning');
+    void btnRefreshData.offsetWidth;
+    btnRefreshData.classList.add('spinning');
+
     fetchFromGoogleSheets();
+    setTimeout(() => {
+      if (dropdown) dropdown.classList.remove('open');
+    }, 300);
+  });
+}
+
+function exportHistoryToCSV() {
+  if (!historyData || historyData.length === 0) {
+    alert('Belum ada data sensor untuk diunduh.');
+    return;
+  }
+
+  const headers = [
+    'TimeStamp',
+    'Device',
+    'Temperature (°C)',
+    'Humidity (%)',
+    'Curah Hujan (mm)',
+    'Tekanan (hPa)',
+    'Wind Direction (°)'
+  ];
+
+  const escapeCSV = (val) => {
+    const str = val === undefined || val === null ? '' : String(val);
+    return `"${str.replace(/"/g, '""')}"`;
+  };
+
+  const rows = historyData.map(item => [
+    escapeCSV(`${formatDateShort(item.time)} ${formatTimeOnly(item.time)}`),
+    escapeCSV(item.device || 'ESP32_AWS'),
+    escapeCSV(item.temperature),
+    escapeCSV(item.humidity),
+    escapeCSV(item.rainfall),
+    escapeCSV(item.pressure),
+    escapeCSV(item.wind_dir_angle)
+  ].join(','));
+
+  const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+
+  const link = document.createElement('a');
+  const today = formatDateShort(new Date()).replace(/\//g, '-');
+  link.href = url;
+  link.download = `SI-CUACA_${today}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+const btnDownloadCSV = document.getElementById('btn-download-csv') ||
+  Array.from(document.querySelectorAll('.dropdown-item')).find(el =>
+    el.textContent.toLowerCase().includes('csv')
+  );
+
+if (btnDownloadCSV) {
+  btnDownloadCSV.addEventListener('click', (e) => {
+    e.preventDefault();
+    exportHistoryToCSV();
     if (dropdown) dropdown.classList.remove('open');
   });
 }
@@ -541,8 +645,7 @@ async function fetchFromGoogleSheets() {
         humidity:       getColumnValue(row, ['Humidity (%)', 'Humidity', 'humidity', 'Kelembaban']),
         rainfall:       getColumnValue(row, ['Curah Hujan (mm)', 'Rainfall', 'rainfall', 'Curah Hujan']),
         pressure:       getColumnValue(row, ['Tekanan (hPa)', 'Pressure', 'pressure', 'Tekanan']),
-        wind_dir_angle: getColumnValue(row, ['Wind Direction (°)', 'Wind Direction', 'wind_direction', 'wind_dir', 'wind_dir_angle', 'Arah Angin']),
-        wind_speed:     getColumnValue(row, ['Wind Speed (m/s)', 'Wind Speed', 'wind_speed'])
+        wind_dir_angle: getColumnValue(row, ['Wind Direction (°)', 'Wind Direction', 'wind_direction', 'wind_dir', 'wind_dir_angle', 'Arah Angin'])
       });
     });
 
